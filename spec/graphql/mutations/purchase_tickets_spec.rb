@@ -75,6 +75,55 @@ RSpec.describe 'PurchaseTickets Mutation', type: :request do
       # Create threads that simultaneously try to purchase tickets
       # Verify that no overbooking occurs
       # This tests the race condition handling
+
+      # Create 5 threads that all try to buy 25 tickets (total 125, but only 100 available)
+      threads = []      
+      mutex = Mutex.new
+      success_count = 0
+      error_count = 0
+
+      5.times do |i|
+        threads << Thread.new do
+          mutation = <<~GQL
+            mutation {
+              purchaseTickets(input: {
+                eventId: "#{event.id}",
+                customerEmail: "user#{i}@example.com",
+                customerName: "User #{i}",
+                quantity: 25
+              }) {
+                purchase {
+                  id
+                  quantity
+                }
+                errors
+              }
+            }
+          GQL
+          
+          post '/graphql', params: { query: mutation }
+          
+          json = JSON.parse(response.body)
+          data = json['data']['purchaseTickets']
+          
+          mutex.synchronize do
+            if data['errors'].empty?
+              success_count += 1
+            else
+              error_count += 1
+            end
+          end
+        end
+      end
+      
+      threads.each(&:join)
+      
+      expect(success_count).to be <= 2
+      expect(error_count).to be >= 3
+      
+      # Verify that total purchased tickets doesn't exceed available tickets
+      total_purchased = Purchase.where(event: event).sum(:quantity)
+      expect(total_purchased).to be <= event.capacity
     end
   end
 end
