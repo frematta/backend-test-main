@@ -30,16 +30,29 @@ module Types
     # - Implement pagination (you can choose cursor-based or offset-based)
     # - Ensure the query performs well with 1000+ events
     # - Consider: What indexes do you need in the Event model?
-    field :events, [Types::EventType], null: false do
+    field :events, Types::EventType.connection_type, null: false do
+      description "Find events with optional filtering and cursor-based pagination"
       argument :filters, Types::EventFilterInput, required: false
-      argument :limit, Integer, required: false, default_value: 20
-      argument :offset, Integer, required: false, default_value: 0
     end
 
-    def events(filters: {}, limit: 20, offset: 0)
-      # TODO: Implement filtering logic here
-      # Consider performance implications with large datasets
-      []
+    def events(filters: {}, **args)
+      scope = ::Event.all
+      # Apply filters
+      if filters
+        scope = scope.where(category: filters[:category]) if filters[:category].present?
+        scope = scope.where(city: filters[:city]) if filters[:city].present?
+        
+        if filters[:date_from].present?
+          scope = scope.where(:date.gte => filters[:date_from].to_date)
+        end
+
+        if filters[:date_to].present?
+          scope = scope.where(:date.lte => filters[:date_to].to_date)
+        end
+      end
+      # Order by date by default
+      scope = scope.order(date: :asc)
+      scope
     end
 
     # ============================================================

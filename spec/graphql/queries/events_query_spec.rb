@@ -10,20 +10,24 @@ RSpec.describe 'Events Query', type: :request do
       create_list(:event, 5)
 
       query = <<~GQL
-        query {
-          events {
-            id
-            name
-            city
-            category
+        query($filters: EventFilterInput) {
+          events(first: 10, filters: $filters) {
+            edges {
+              node {
+                id
+                name
+                city
+                category
+              }
+            }
           }
         }
       GQL
 
       post '/graphql', params: { query: query }
-
+      puts "RESPONSE BODY: #{response.body}"
       json = JSON.parse(response.body)
-      data = json['data']['events']
+      data = json['data']['events']['edges']
 
       expect(data.length).to eq(5)
     end
@@ -34,9 +38,13 @@ RSpec.describe 'Events Query', type: :request do
 
       query = <<~GQL
         query {
-          events(filters: { category: "concert" }) {
-            id
-            category
+          events(first: 10, filters: { category: "concert" }) {
+            edges {
+              node {
+                id
+                category
+              }
+            }
           }
         }
       GQL
@@ -44,10 +52,11 @@ RSpec.describe 'Events Query', type: :request do
       post '/graphql', params: { query: query }
 
       json = JSON.parse(response.body)
-      data = json['data']['events']
+      edges = json['data']['events']['edges']
+      nodes = edges.map { |e| e['node'] }
 
-      expect(data.length).to eq(1)
-      expect(data.first['category']).to eq('concert')
+      expect(nodes.length).to eq(1)
+      expect(nodes.first['category']).to eq('concert')
     end
 
     # TODO: Candidates should add more tests:
